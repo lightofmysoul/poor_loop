@@ -66,4 +66,5 @@ if get_option('examples')
   subdir('examples/polling_timerfd')
   subdir('examples/ping_pong_between_threads')
   subdir('examples/watch_a_directory')
+  subdir('examples/join_a_thread')
 endif
