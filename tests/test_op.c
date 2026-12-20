@@ -221,6 +221,8 @@ static int test_untracked(void)
 	CHECK_EQ(errno, EAGAIN);
 	foreach_array_ref(arrview_first(4, recs), rec)
 		drain(&loop, &rec->op);
+	/* SQPOLL can publish completions before advancing the SQ head. */
+	CHECK_EQ(poor_loop_check_sq_space_or_submit(&loop, 1), 0);
 	sqe = poor_loop_get_untracked_sqe(&loop);
 	CHECK(sqe);
 	CHECK_EQ(sqe->user_data, 0);
