@@ -100,6 +100,94 @@ static int test_bounded_dispatch(void)
 	return 0;
 }
 
+static void refill_complete(struct poor_loop *loop, struct poor_loop_op *op, const struct io_uring_cqe *cqe)
+{
+	struct rec *rec = container_of(op, struct rec, op);
+
+	rec_complete(loop, op, cqe);
+	CHECK_EQ(cqe->res, 0);
+	if (rec->calls == 1) {
+		arm_nop(loop, op);
+		CHECK(io_uring_submit(poor_loop_ring(loop)) >= 0);
+		CHECK(!io_uring_cq_has_overflow(poor_loop_ring(loop)));
+	}
+}
+
+static int test_dispatch_refill(void)
+{
+	struct poor_loop loop;
+	struct rec recs[15];
+
+	/* Leave one CQ slot free. Each callback immediately submits one replacement. */
+	loop_init(&loop, 8);
+	auto ring = poor_loop_ring(&loop);
+	CHECK_EQ(ring->cq.ring_entries, ARRAY_SIZE(recs) + 1);
+	foreach_array_ref(recs, rec) {
+		rec_init(rec, refill_complete);
+		arm_nop(&loop, &rec->op);
+	}
+	CHECK(io_uring_submit_and_wait(ring, ARRAY_SIZE(recs)) >= 0);
+	CHECK_EQ(io_uring_cq_ready(ring), ARRAY_SIZE(recs));
+	CHECK_EQ(poor_loop_run_once(&loop), 0);
+	foreach_array_ref(recs, rec)
+		CHECK_EQ(rec->calls, 1);
+	foreach_array_ref(recs, rec) {
+		drain(&loop, &rec->op);
+		CHECK_EQ(rec->calls, 2);
+	}
+	CHECK_EQ(io_uring_cq_ready(ring), 0);
+	poor_loop_exit(&loop);
+	return 0;
+}
+
+static int test_dispatch_mixed(void)
+{
+	struct io_uring_params p;
+	struct poor_loop loop;
+	struct rec first, big;
+
+	setup_params(&p);
+	p.flags |= IORING_SETUP_CQE_MIXED;
+	int ret = poor_loop_init(&loop, 8, &p);
+	if (ret == -EINVAL)
+		return SKIP;
+	CHECK_EQ(ret, 0);
+	auto ring = poor_loop_ring(&loop);
+
+	/* Put a regular completion at slot 14 so the large one needs padding at 15. */
+	for (unsigned i = 0; i < 14; i++) {
+		auto sqe = poor_loop_get_untracked_sqe_or_submit(&loop);
+
+		CHECK(sqe);
+		io_uring_prep_nop(sqe);
+	}
+	CHECK(io_uring_submit_and_wait(ring, 14) >= 0);
+	CHECK_EQ(poor_loop_run_once(&loop), 0);
+	CHECK_EQ(io_uring_cq_ready(ring), 0);
+	rec_init(&first, refill_complete);
+	rec_init(&big, rec_complete);
+	arm_nop(&loop, &first.op);
+	auto sqe = get_sqe(&loop, &big.op);
+	io_uring_prep_nop(sqe);
+	sqe->nop_flags = IORING_NOP_CQE32;
+	CHECK(io_uring_submit_and_wait(ring, 2) >= 0);
+	CHECK_EQ(poor_loop_run_once(&loop), 0);
+	CHECK_EQ(big.calls, 1);
+	if (big.res == -EINVAL) {
+		poor_loop_exit(&loop);
+		return SKIP;
+	}
+	CHECK_EQ(big.res, 0);
+	CHECK(big.flags & IORING_CQE_F_32);
+	CHECK_EQ(first.calls, 1);
+	CHECK(first.op.pending);
+	drain(&loop, &first.op);
+	CHECK_EQ(first.calls, 2);
+	CHECK_EQ(io_uring_cq_ready(ring), 0);
+	poor_loop_exit(&loop);
+	return 0;
+}
+
 static int submit_failures;
 static int submit_error;
 
@@ -630,6 +718,8 @@ static const struct test tests[] = {
 	TEST(init_params),
 	TEST(init_errors),
 	TEST(bounded_dispatch),
+	TEST(dispatch_refill),
+	TEST(dispatch_mixed),
 	TEST(run_error),
 	TEST(submit_retry),
 	TEST(stop),

@@ -83,19 +83,35 @@ struct io_uring_sqe *poor_loop_get_sqe_or_submit(struct poor_loop *loop, struct 
 	return poor_loop_get_sqe(loop, op);
 }
 
+/*
+ * Process only the CQEs visible on entry so callbacks that submit more I/O
+ * cannot starve timers. Batch CQ head updates to reduce contention with
+ * SQPOLL. When more than half the CQ is in use, even one replacement per
+ * callback can overflow it, so release slots after each callback.
+ */
+constexpr unsigned cq_advance_batch = 32;
+
 void poor_loop_ops_dispatch(struct poor_loop *loop)
 {
-	unsigned budget = io_uring_cq_ready(&loop->ring);
+	auto iter = io_uring_cqe_iter_init(&loop->ring);
 	struct io_uring_cqe *cqe;
-	struct poor_loop_op *op;
+	unsigned head = iter.head;
+	unsigned ready = iter.tail - head;
+	unsigned batch = ready > loop->ring.cq.ring_entries / 2 ? 1 : cq_advance_batch;
 
-	for (; budget && !io_uring_peek_cqe(&loop->ring, &cqe); budget--) {
-		op = io_uring_cqe_get_data(cqe);
+	while (io_uring_cqe_iter_next(&iter, &cqe)) {
+		/* IORING_CQE_F_SKIP CQEs have zero user_data */
+		struct poor_loop_op *op = io_uring_cqe_get_data(cqe);
+
 		if (uring_likely(op)) {
 			if (!(cqe->flags & IORING_CQE_F_MORE))
 				op->pending = false;
 			op->complete(loop, op, cqe);
 		}
-		io_uring_cqe_seen(&loop->ring, cqe);
+		auto consumed = iter.head - head;
+		if (consumed >= batch || iter.head == iter.tail) {
+			io_uring_cq_advance(&loop->ring, consumed);
+			head = iter.head;
+		}
 	}
 }

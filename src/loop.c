@@ -57,8 +57,9 @@ int poor_loop_drain_impl(struct poor_loop *loop, uint64_t deadline)
 		ret = io_uring_submit_and_wait_timeout(&loop->ring, &cqe, 1, &ts, nullptr);
 		if (ret == -EAGAIN || ret == -ENOMEM)
 			ret = io_uring_get_events(&loop->ring);
-		auto budget = io_uring_cq_ready(&loop->ring);
-		for (; budget && !io_uring_peek_cqe(&loop->ring, &cqe); budget--) {
+		auto iter = io_uring_cqe_iter_init(&loop->ring);
+		while (io_uring_cqe_iter_next(&iter, &cqe)) {
+			/* IORING_CQE_F_SKIP CQEs have zero user_data */
 			void *data = io_uring_cqe_get_data(cqe);
 			int res = cqe->res;
 
