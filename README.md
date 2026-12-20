@@ -7,7 +7,7 @@ registered files and buffers.
 
 ## Build
 
-Requires Linux, a C23 compiler, Meson 1.4+, liburing 2.8+ and
+Requires Linux, a C23 compiler, Meson 1.4+, liburing 2.13+ and
 [poor_base](https://github.com/rustedsword/poor_base).
 
 ```sh

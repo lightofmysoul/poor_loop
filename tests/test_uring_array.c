@@ -11,6 +11,7 @@
 static int test_prep_array(void)
 {
 	struct io_uring_sqe sqe = {};
+	struct epoll_event events[5] = {};
 	struct futex_waitv futex[2] = {};
 	struct sockaddr_in addr = {};
 	struct iovec iov[3] = {};
@@ -71,16 +72,12 @@ static int test_prep_array(void)
 	CHECK_EQ(sqe.len, 2);
 	io_uring_prep_madvise64_array(&sqe, buf, MADV_NORMAL);
 	CHECK_EQ(sqe.off, 16);
-#if !IO_URING_CHECK_VERSION(2, 10)
-	struct epoll_event events[5] = {};
-
 	io_uring_prep_readv_fixed_array(&sqe, 0, iov, 0, 0, 0);
 	CHECK_EQ(sqe.len, 3);
 	io_uring_prep_writev_fixed_array(&sqe, 0, iov, 0, 0, 0);
 	CHECK_EQ(sqe.len, 3);
 	io_uring_prep_epoll_wait_array(&sqe, 0, events, 0);
 	CHECK_EQ(sqe.len, 5);
-#endif
 	return 0;
 }
 
@@ -88,6 +85,7 @@ static int test_prep_array(void)
 [[maybe_unused]] static void register_array(struct io_uring *ring, struct io_uring_buf_ring *br)
 {
 	struct io_uring_restriction res[1] = {};
+	struct io_uring_reg_wait reg[2] = {};
 	struct io_uring_cqe *cqes[4];
 	struct iovec iov[2] = {};
 	int fds[2] = { -1, -1 };
@@ -104,11 +102,7 @@ static int test_prep_array(void)
 	io_uring_register_restrictions_array(ring, res);
 	io_uring_buf_ring_add_array(br, buf, 0, io_uring_buf_ring_mask(4), 0);
 	io_uring_peek_batch_cqe_array(ring, cqes);
-#if !IO_URING_CHECK_VERSION(2, 9)
-	struct io_uring_reg_wait reg[2] = {};
-
 	io_uring_register_wait_reg_array(ring, reg);
-#endif
 }
 
 static const struct test tests[] = {
