@@ -5,10 +5,6 @@
 
 #include "harness.h"
 
-#ifndef IORING_TIMEOUT_MULTISHOT
-#define IORING_TIMEOUT_MULTISHOT (1U << 6)
-#endif
-
 #define MANY 1000
 #define RESUBMITS 100
 

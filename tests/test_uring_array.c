@@ -1,24 +1,18 @@
 /* SPDX-License-Identifier: MIT */
 #define _GNU_SOURCE
 
+#include <linux/futex.h>
 #include <netinet/in.h>
 #include <sys/epoll.h>
 #include <sys/mman.h>
 
 #include "harness.h"
 
-/* liburing 2.3 has no version check and none of the newer helpers */
-#ifndef IO_URING_CHECK_VERSION
-#define IO_URING_CHECK_VERSION(major, minor) 1
-#endif
-
-#if !IO_URING_CHECK_VERSION(2, 6)
-#include <linux/futex.h>
-#endif
-
 static int test_prep_array(void)
 {
 	struct io_uring_sqe sqe = {};
+	struct futex_waitv futex[2] = {};
+	struct sockaddr_in addr = {};
 	struct iovec iov[3] = {};
 	int buf[4] = {}, bufs[3][4];
 	char value[8] = {};
@@ -69,26 +63,14 @@ static int test_prep_array(void)
 	io_uring_prep_fsetxattr_array(&sqe, 0, "user.test", value, 0);
 	CHECK_EQ(sqe.len, 8);
 
-#if !IO_URING_CHECK_VERSION(2, 4)
-	struct sockaddr_in addr = {};
-
 	io_uring_prep_sendto_array(&sqe, 0, buf, 0, (struct sockaddr *)&addr, sizeof(addr));
 	CHECK_EQ(sqe.len, 16);
-#endif
-#if !IO_URING_CHECK_VERSION(2, 5)
 	io_uring_prep_cmd_sock_array(&sqe, SOCKET_URING_OP_SETSOCKOPT, 0, SOL_SOCKET, SO_REUSEADDR, buf);
 	CHECK_EQ(sqe.optlen, 16);
-#endif
-#if !IO_URING_CHECK_VERSION(2, 6)
-	struct futex_waitv futex[2] = {};
-
 	io_uring_prep_futex_waitv_array(&sqe, futex, 0);
 	CHECK_EQ(sqe.len, 2);
-#endif
-#if !IO_URING_CHECK_VERSION(2, 7)
 	io_uring_prep_madvise64_array(&sqe, buf, MADV_NORMAL);
 	CHECK_EQ(sqe.off, 16);
-#endif
 #if !IO_URING_CHECK_VERSION(2, 10)
 	struct epoll_event events[5] = {};
 

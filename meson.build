@@ -8,7 +8,7 @@ project(
   default_options: ['c_std=c23', 'warning_level=3'],
 )
 
-liburing = dependency('liburing', version: '>=2.3', include_type: 'system')
+liburing = dependency('liburing', version: '>=2.8', include_type: 'system')
 poor_base = dependency('poor_base')
 inc = include_directories('include')
 
@@ -48,7 +48,7 @@ import('pkgconfig').generate(
   poor_loop,
   description: 'Minimal io_uring event loop',
   # Strings, so fallback dependencies are listed too
-  requires: ['liburing >=2.3', 'poor_base'],
+  requires: ['liburing >=2.8', 'poor_base'],
 )
 
 if get_option('tests')

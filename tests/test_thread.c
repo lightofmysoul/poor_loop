@@ -9,11 +9,6 @@
 
 #include "harness.h"
 
-/* liburing 2.3 has no version check and none of the newer helpers */
-#ifndef IO_URING_CHECK_VERSION
-#define IO_URING_CHECK_VERSION(major, minor) 1
-#endif
-
 constexpr unsigned ROUNDS = 100;
 constexpr unsigned TURNS = 16;
 
@@ -191,7 +186,6 @@ static int test_thread_loops_in_turn(void)
 	return 0;
 }
 
-#if !IO_URING_CHECK_VERSION(2, 5)
 static char *no_mmap_mem;
 static size_t no_mmap_size;
 
@@ -248,12 +242,6 @@ static int test_thread_no_mmap_in_turn(void)
 	CHECK_EQ(munmap(no_mmap_mem, no_mmap_size), 0);
 	return ret;
 }
-#else
-static int test_thread_no_mmap_in_turn(void)
-{
-	return SKIP;
-}
-#endif
 
 static const struct test tests[] = {
 	TEST(thread_ping_pong),
