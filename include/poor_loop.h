@@ -2,6 +2,7 @@
 #ifndef POOR_LOOP_H
 #define POOR_LOOP_H
 
+#include <assert.h>
 #include <errno.h>
 #include <liburing.h>
 
@@ -38,14 +39,17 @@ static inline struct io_uring *poor_loop_ring(struct poor_loop *loop)
  *
  * 'params' is passed to io_uring_queue_init_params(), which writes the actual
  * ring sizes back into it. IORING_SETUP_SQ_REWIND is not supported yet.
+ * The kernel must support IORING_FEAT_EXT_ARG.
  * Returns 0 on success, or -errno on error.
  */
 [[nodiscard]] static inline int poor_loop_init(struct poor_loop *loop, unsigned entries, struct io_uring_params *params)
 {
 	int ret = poor_loop_init_impl(loop, entries, params);
 
-	if (!ret)
+	if (!ret) {
+		assert(loop->ring.features & IORING_FEAT_EXT_ARG);
 		poor_loop_tsan_ring_acquire(&loop->ring);
+	}
 	return ret;
 }
 
@@ -127,8 +131,6 @@ static inline void poor_loop_clear_stop(struct poor_loop *loop)
  */
 [[nodiscard]] static inline int poor_loop_drain(struct poor_loop *loop, uint64_t deadline)
 {
-	if (!(loop->ring.features & IORING_FEAT_EXT_ARG))
-		return -EOPNOTSUPP;
 	if (!poor_list_empty(&loop->timers))
 		return -EBUSY;
 	return poor_loop_drain_impl(loop, deadline);

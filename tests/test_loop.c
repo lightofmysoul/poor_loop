@@ -545,18 +545,6 @@ static int test_drain_skip_success(void)
 	return ret;
 }
 
-static int test_drain_no_ext_arg(void)
-{
-	struct poor_loop loop;
-
-	loop_init(&loop, 8);
-	poor_loop_ring(&loop)->features &= ~IORING_FEAT_EXT_ARG;
-	CHECK_EQ(poor_loop_drain(&loop, later()), -EOPNOTSUPP);
-	CHECK_EQ(io_uring_sq_ready(poor_loop_ring(&loop)), 0);
-	poor_loop_exit(&loop);
-	return 0;
-}
-
 static int test_drain_error(void)
 {
 	struct io_uring_params p;
@@ -657,7 +645,6 @@ static const struct test tests[] = {
 	TEST(drain_link),
 	TEST(drain_sq_full),
 	TEST(drain_skip_success),
-	TEST(drain_no_ext_arg),
 	TEST(drain_error),
 	TEST(drain_eintr),
 	TEST(drain_past_deadline),
